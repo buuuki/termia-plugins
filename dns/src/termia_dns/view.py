@@ -160,7 +160,8 @@ class DnsTool:
 
         executed = f"{PROMPT}{self.executed_command}" if self.executed_command else ""
         next_prompt = f"{PROMPT}{preview}" if preview and preview != self.executed_command else ""
-        display = "\n\n".join(part for part in (executed, self.output, next_prompt) if part)
+        separator = "─" * 36 if self.output and next_prompt else ""
+        display = "\n\n".join(part for part in (executed, self.output, separator, next_prompt) if part)
         buffer = self.result.get_buffer()
         buffer.set_text(display)
         if executed and next_prompt:
