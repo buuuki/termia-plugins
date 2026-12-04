@@ -8,4 +8,9 @@
 
 ### Changed
 
-- Frame DNS and WHOIS results and execution details, move Copy result below the form, and add a Close button in the standard action row.
+- Use a compact DNS and WHOIS form with persistent field labels and grouped DNS options. Place Copy result at the bottom left and Close at the bottom right.
+- Keep each DNS or WHOIS response with its executed command, show the next preview below it, and label the full command duration as Total time.
+
+### Fixed
+
+- Accept underscores in DNS query names so TXT records for DMARC and DKIM can be queried (#1).

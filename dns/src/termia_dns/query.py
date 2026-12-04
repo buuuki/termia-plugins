@@ -3,7 +3,8 @@ import ipaddress
 import re
 
 RECORD_TYPES = ("A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA")
-_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII)
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII)
+_QUERY_LABEL = re.compile(r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?", re.ASCII)
 
 
 def address(text):
@@ -14,12 +15,13 @@ def address(text):
     return candidate if getattr(candidate, "scope_id", None) is None else None
 
 
-def dns_name(text, error_key="invalid_target"):
+def dns_name(text, error_key="invalid_target", *, allow_underscores=False):
     try:
         name = text.strip().removesuffix(".").encode("idna").decode("ascii").lower()
     except UnicodeError as error:
         raise ValueError(error_key) from error
-    if len(name) > 253 or not all(_LABEL.fullmatch(label) for label in name.split(".")):
+    label_pattern = _QUERY_LABEL if allow_underscores else _HOST_LABEL
+    if len(name) > 253 or not all(label_pattern.fullmatch(label) for label in name.split(".")):
         raise ValueError(error_key)
     return name
 
@@ -41,7 +43,7 @@ def query_arguments(text, record_type, resolver="", *, dnssec=True):
         return options + ["-x", str(ip)]
     if record_type not in RECORD_TYPES:
         raise ValueError("invalid_target")
-    return options + ["-q", dns_name(text) + ".", "-t", record_type]
+    return options + ["-q", dns_name(text, allow_underscores=True) + ".", "-t", record_type]
 
 
 def whois_arguments(text):

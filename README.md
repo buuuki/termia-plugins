@@ -29,8 +29,13 @@ record TTLs. With DNSSEC enabled, Termia requests DNSSEC records and reports
 whether the responding resolver set the authenticated-data (AD) flag.
 
 WHOIS uses the locally installed `whois` and sends the requested name or IP
-to the relevant registration service. The command and elapsed time appear
-below the response. **Copy result** copies the response and execution details.
+to the relevant registration service.
+
+The command preview updates as you fill in the form. Select **Look up** to run
+it. The executed command stays above its response, and further edits appear as
+the next prompt. **Total time** measures the full command run, while `dig`'s
+query time measures the DNS exchange. **Copy result** copies the response,
+executed command, and total time.
 
 ## Local validation
 
