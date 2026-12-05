@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from collections import deque
+from dataclasses import dataclass
 from shlex import join
 
 from gi.repository import Gio, GLib, Gtk
@@ -14,6 +16,15 @@ from .query import (
 )
 
 PROMPT = "user@hostname:~$ "
+HISTORY_SEPARATOR = "\n\n" + "─" * 36 + "\n\n"
+
+
+@dataclass(frozen=True)
+class LookupResult:
+    display_command: str
+    command: str
+    output: str
+    elapsed: str
 
 
 class DnsTool:
@@ -25,7 +36,9 @@ class DnsTool:
         self.cancellable = None
         self.timer = 0
         self.command = ""
+        self.executed_command = ""
         self.started_at = 0
+        self.history = deque(maxlen=100)
 
     def show(self, language):
         if self.window is None:
@@ -78,14 +91,15 @@ class DnsTool:
         form.append(self.query)
         content.append(form)
 
-        self.output = ""
-        self.executed_command = ""
         self.result = Gtk.TextView(
             editable=False, cursor_visible=False, monospace=True,
             wrap_mode=Gtk.WrapMode.WORD_CHAR,
             left_margin=8, right_margin=8, top_margin=8, bottom_margin=8,
         )
-        self.result.update_property([Gtk.AccessibleProperty.DESCRIPTION], [self.text["command_preview"]])
+        self.result.update_property([Gtk.AccessibleProperty.DESCRIPTION], [self.text["result_panel"]])
+        buffer = self.result.get_buffer()
+        self.preview_start = buffer.create_mark(None, buffer.get_end_iter(), True)
+        self.result_end = buffer.create_mark(None, buffer.get_end_iter(), False)
         result_frame = Gtk.ScrolledWindow(vexpand=True, has_frame=True)
         self.apply_style(result_frame, "text_frame")
         result_frame.set_child(self.result)
@@ -151,44 +165,57 @@ class DnsTool:
         return ["dig", *arguments]
 
     def _update_preview(self, *_args):
-        try:
-            command = self._command_argv(self.mode.get_selected() == 0, self.dnssec.get_active())
-        except ValueError:
-            preview = ""
+        if self.process is not None:
+            preview = self.executed_command
         else:
-            preview = join(command)
+            try:
+                command = self._command_argv(self.mode.get_selected() == 0, self.dnssec.get_active())
+            except ValueError:
+                preview = ""
+            else:
+                preview = join(command)
+                if self.history and preview == self.history[-1].display_command:
+                    preview = ""
 
-        executed = f"{PROMPT}{self.executed_command}" if self.executed_command else ""
-        next_prompt = f"{PROMPT}{preview}" if preview and preview != self.executed_command else ""
-        separator = "─" * 36 if self.output and next_prompt else ""
-        display = "\n\n".join(part for part in (executed, self.output, separator, next_prompt) if part)
+        text = f"{PROMPT}{preview}" if preview else ""
+        if text and self.history:
+            text = HISTORY_SEPARATOR + text
         buffer = self.result.get_buffer()
-        buffer.set_text(display)
-        if executed and next_prompt:
-            buffer.place_cursor(buffer.get_end_iter())
-            self.result.scroll_mark_onscreen(buffer.get_insert())
+        start, end = buffer.get_iter_at_mark(self.preview_start), buffer.get_end_iter()
+        if buffer.get_text(start, end, False) != text:
+            buffer.delete(start, end)
+            buffer.insert(buffer.get_end_iter(), text)
+            self.result.scroll_mark_onscreen(self.result_end)
+
+    def _render_history(self):
+        buffer = self.result.get_buffer()
+        buffer.set_text(HISTORY_SEPARATOR.join(
+            f"{PROMPT}{entry.display_command}\n\n{entry.output}" for entry in self.history
+        ))
+        buffer.move_mark(self.preview_start, buffer.get_end_iter())
+        self.result.scroll_mark_onscreen(self.result_end)
 
     def _copy(self, _button):
-        elapsed = self.elapsed.get_text()
-        details = f"{self.command}\n{elapsed}" if elapsed else ""
-        self.result.get_clipboard().set("\n\n".join(part for part in (self.output, details) if part))
+        text = "\n\n".join(
+            f"{entry.command}\n\n{entry.output}\n\n{entry.elapsed}" for entry in self.history
+        )
+        self.result.get_clipboard().set(text)
 
     def _render(self, status, output="", *, finished=False, dnssec=None):
         message = self.text[status]
         if dnssec is not None:
             message += " " + self.text["ad_yes" if dnssec else "ad_unknown"]
         self.status.set_text(message)
-        self.output = output
         elapsed_text = ""
         if finished:
             elapsed = (GLib.get_monotonic_time() - self.started_at) / 1000
             elapsed_text = self.text["elapsed"].format(elapsed=elapsed)
-        elif self.process is None:
-            self.executed_command = ""
+            self.history.append(LookupResult(self.executed_command, self.command, output or message, elapsed_text))
+            self._render_history()
         self.elapsed.set_text(elapsed_text)
         self.elapsed.set_visible(finished)
         self.result_details.set_visible(bool(message or elapsed_text))
-        self.copy.set_sensitive(bool(output or finished))
+        self.copy.set_sensitive(bool(self.history))
         self._update_input()
 
     def _start(self):
@@ -268,11 +295,13 @@ class DnsTool:
 
     def _on_close(self, _window):
         self._stop()
+        self.history.clear()
+        self.result.get_buffer().set_text("")
         self.window = None
         return False
 
     def close(self):
-        self._stop()
         if self.window is not None:
-            window, self.window = self.window, None
+            window = self.window
+            self._on_close(window)
             window.destroy()

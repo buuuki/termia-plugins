@@ -31,11 +31,12 @@ whether the responding resolver set the authenticated-data (AD) flag.
 WHOIS uses the locally installed `whois` and sends the requested name or IP
 to the relevant registration service.
 
-The command preview updates as you fill in the form. Select **Look up** to run
-it. The executed command stays above its response, and further edits appear as
-the next prompt. **Total time** measures the full command run, while `dig`'s
-query time measures the DNS exchange. **Copy result** copies the response,
-executed command, and total time.
+The command preview updates as you fill in the form. Select **Look up** to add
+the command and its response to the panel. The window keeps the latest 100
+completed lookups until you close it and separates each lookup with a line.
+**Total time** measures the full command run, while `dig`'s query time measures
+the DNS exchange. **Copy history** copies the completed commands, responses,
+and total times. Use text selection to copy part of the panel.
 
 ## Local validation
 
