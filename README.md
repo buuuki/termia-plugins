@@ -14,9 +14,29 @@ requires restarting Termia. Existing Diagnostics users must install it manually.
 - `statistics/`: connection counts, session durations, dashboards and EN/ES/CA translations.
 - `scp/`: contextual file selection, destination and progress UI for SCP uploads.
 - `sftp/`: contextual GTK explorer backed by Termia’s SFTP operations.
+- `dns/`: DNS record lookup and reverse IP queries.
 - `package_plugin.py`: reproducible per-plugin packaging from Git tar snapshots.
 - `termia_plugins_tests/`: plugin unit, packaging and host integration tests.
 - `LICENSE`: GPL-3.0-or-later; copied into each archive.
+
+## DNS Lookup
+
+Install the plugin in Termia's plugin directory, start Termia, enable it in
+**Add-ons**, and select **Tools → DNS Lookup**. Choose DNS lookup or WHOIS.
+DNS mode uses the locally installed `dig` and the system resolver by default.
+Enter a DNS server name or IP to override it for this window. Responses include
+record TTLs. With DNSSEC enabled, Termia requests DNSSEC records and reports
+whether the responding resolver set the authenticated-data (AD) flag.
+
+WHOIS uses the locally installed `whois` and sends the requested name or IP
+to the relevant registration service.
+
+The command preview updates as you fill in the form. Select **Look up** to add
+the command and its response to the panel. The window keeps the latest 100
+completed lookups until you close it and separates each lookup with a line.
+**Total time** measures the full command run, while `dig`'s query time measures
+the DNS exchange. **Copy history** copies the completed commands, responses,
+and total times. Use text selection to copy part of the panel.
 
 ## Local validation
 
