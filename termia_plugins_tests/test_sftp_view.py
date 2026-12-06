@@ -18,6 +18,7 @@ from termia.sftp_service import Cancelled, Endpoint, RemoteEntry, TransferProgre
 from .sftp_plugin_support import plugin_module
 
 SFTPWindow = plugin_module("view").SFTPWindow
+translator = plugin_module("i18n").translator
 
 
 @unittest.skipUnless(
@@ -25,14 +26,14 @@ SFTPWindow = plugin_module("view").SFTPWindow
     "GTK display unavailable",
 )
 class SFTPViewTests(unittest.TestCase):
-    def make_window(self, backend):
+    def make_window(self, backend, translate=lambda key: translate_key(key, "en")):
         try:
             parent = Gtk.Window()
         except RuntimeError as error:
             self.skipTest(str(error))
         closed = Mock()
         window = SFTPWindow(parent, SFTPConnection(Endpoint("example.test", 22, "test"), lambda _: backend), "Synthetic",
-                            lambda key: translate_key(key, "en"), closed,
+                            translate, closed,
                             owner_session_id="session-1")
         self.addCleanup(parent.destroy)
         self.addCleanup(window.destroy)
@@ -324,11 +325,80 @@ class SFTPViewTests(unittest.TestCase):
         row = window.rows.get_first_child()
         for size, label in cases:
             with self.subTest(size=size):
-                size_label = row.get_child().get_first_child().get_next_sibling().get_next_sibling()
-                self.assertEqual(size_label.get_text(), label)
+                name_cell = row.get_child().get_first_child()
+                size_cell = name_cell.get_next_sibling().get_next_sibling()
+                self.assertEqual(size_cell.get_first_child().get_text(), label)
                 self.assertEqual(row.entry.size, size)
                 row = row.get_next_sibling()
         self.assertIsNone(row)
+        window.disconnect()
+        self.wait_for(lambda: closed.called)
+
+    def test_column_headings_match_rows_and_remain_visible_in_empty_directories(self):
+        translations = {
+            "en": ("Name", "Size", "Last modified", "Permissions"),
+            "es": ("Fichero", "Tamaño", "Última modificación", "Permisos"),
+            "ca": ("Fitxer", "Mida", "Darrera modificació", "Permisos"),
+        }
+        for language, expected in translations.items():
+            with self.subTest(language=language):
+                backend = Mock()
+                backend.connect.return_value = "/synthetic"
+                entry = RemoteEntry("long-filename-" * 10 + ".txt", 1000, 0, 0o100600)
+                backend.list_directory.side_effect = [[entry], []]
+                _parent, window, closed = self.make_window(backend, translator(language))
+                window.present()
+                self.wait_for(lambda window=window: window.rows.get_first_child() is not None)
+
+                labels = [cell.get_last_child() for cell in window.heading_cells]
+                self.assertEqual(tuple(label.get_text() for label in labels), expected)
+
+                cell = window.rows.get_first_child().get_child().get_first_child()
+                for group, heading in zip(window.column_sizes, window.heading_cells, strict=True):
+                    self.assertIn(heading, group.get_widgets())
+                    self.assertIn(cell, group.get_widgets())
+                    divider = cell.get_next_sibling()
+                    self.assertIsInstance(divider.get_first_child(), Gtk.Separator)
+                    cell = divider.get_next_sibling()
+                self.assertIsNone(cell)
+
+                window.navigate("/empty")
+                self.wait_for(lambda window=window: window.path == "/empty" and not window.service.busy)
+                self.assertIsNone(window.rows.get_first_child())
+                self.assertTrue(all(label.is_visible() for label in labels))
+                window.disconnect()
+                self.wait_for(lambda closed=closed: closed.called)
+
+    def test_dragging_column_divider_resizes_current_and_new_rows(self):
+        backend = Mock()
+        backend.connect.return_value = "/synthetic"
+        backend.list_directory.side_effect = [
+            [RemoteEntry("before.txt", 123, 0, 0o100600)],
+            [RemoteEntry("long-replacement-name-" * 8 + ".txt", 456, 0, 0o100600)],
+        ]
+        _parent, window, closed = self.make_window(backend, translator("en"))
+        window.present()
+        heading = window.heading_cells[0]
+        divider = window.column_dividers[0]
+        self.wait_for(lambda: divider.get_width() > 0 and window.rows.get_first_child() is not None)
+        initial = heading.get_width()
+        ok, bounds = divider.compute_bounds(window.column_headings)
+        self.assertTrue(ok)
+        gesture = Mock()
+        window.begin_column_resize(gesture, bounds.get_x() + bounds.get_width() / 2,
+                                   bounds.get_y() + bounds.get_height() / 2)
+        gesture.set_state.assert_called_once_with(Gtk.EventSequenceState.CLAIMED)
+
+        first_cell = window.rows.get_first_child().get_child().get_first_child()
+        for offset in (40, -40):
+            window.resize_column(gesture, offset, 0)
+            width = initial + offset
+            self.wait_for(lambda width=width: heading.get_width() == first_cell.get_width() == width)
+
+        window.navigate("/next")
+        self.wait_for(lambda: window.path == "/next" and not window.service.busy)
+        replacement_cell = window.rows.get_first_child().get_child().get_first_child()
+        self.wait_for(lambda: replacement_cell.get_width() == heading.get_width() == initial - 40)
         window.disconnect()
         self.wait_for(lambda: closed.called)
 

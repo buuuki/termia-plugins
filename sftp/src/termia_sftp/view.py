@@ -26,6 +26,9 @@ from termia.sftp_service import (
 )
 from termia.ui_state import SignalConnections
 
+FILE_COLUMN_KEYS = ("sftp_column_name", "sftp_column_size", "sftp_column_modified", "sftp_column_permissions")
+MIN_COLUMN_WIDTH = 48
+
 
 def format_file_size(size: int) -> str:
     amount = float(size)
@@ -79,12 +82,31 @@ class SFTPWindow(Gtk.Window):
         self.button("sftp_mkdir", lambda: self.prompt("sftp_mkdir", self.make_directory), self.actions)
         self.button("sftp_rename", self.rename_selected, self.actions)
         self.button("sftp_delete", self.delete_selected, self.actions)
-        self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, vexpand=True)
         self.rows.set_activate_on_single_click(False)
         self.ui_signals.connect(self.rows, "row-activated", self.activate_row)
+        listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        # Header and data use the same list-row padding and scroll viewport.
+        headings = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, focusable=False)
+        heading_row = Gtk.ListBoxRow(activatable=False, selectable=False, focusable=False)
+        self.column_sizes = tuple(Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL) for _ in FILE_COLUMN_KEYS)
+        self.heading_cells = []
+        self.column_dividers = []
+        self.columns_manually_sized = False
+        self.column_drag = None
+        self.column_headings = self.file_line((self.t(key) for key in FILE_COLUMN_KEYS), heading=True)
+        drag = Gtk.GestureDrag(button=1)
+        self.ui_signals.connect(drag, "drag-begin", self.begin_column_resize)
+        self.ui_signals.connect(drag, "drag-update", self.resize_column)
+        self.column_headings.add_controller(drag)
+        heading_row.set_child(self.column_headings)
+        headings.append(heading_row)
+        listing.append(headings)
+        listing.append(Gtk.Separator())
+        listing.append(self.rows)
         scroll = Gtk.ScrolledWindow(vexpand=True)
         scroll.add_css_class("termia-content-frame")
-        scroll.set_child(self.rows)
+        scroll.set_child(listing)
         box.append(scroll)
         self.progress = Gtk.ProgressBar(show_text=True)
         self.progress.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
@@ -224,6 +246,57 @@ class SFTPWindow(Gtk.Window):
         while (row := self.rows.get_first_child()) is not None:
             self.rows.remove(row)
 
+    def file_line(self, values, *, heading=False, icon=None):
+        line = Gtk.Box()
+        for index, (column, value) in enumerate(zip(self.column_sizes, values, strict=True)):
+            cell = Gtk.Box(spacing=8, margin_start=6, margin_end=6,
+                           hexpand=index == 0 and not self.columns_manually_sized)
+            if index == 0 and icon is not None:
+                cell.append(Gtk.Image.new_from_icon_name(icon))
+            max_chars = 0 if self.columns_manually_sized else (50 if index == 0 else -1)
+            label = Gtk.Label(label=value, xalign=0, hexpand=True,
+                              ellipsize=Pango.EllipsizeMode.END, max_width_chars=max_chars)
+            label.set_tooltip_text(value)
+            cell.append(label)
+            column.add_widget(cell)
+            line.append(cell)
+
+            divider = Gtk.Box(width_request=9)
+            divider.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
+                                         halign=Gtk.Align.CENTER, can_target=False))
+            if heading:
+                label.add_css_class("heading")
+                divider.set_cursor_from_name("col-resize")
+                self.heading_cells.append(cell)
+                self.column_dividers.append(divider)
+            line.append(divider)
+        return line
+
+    def begin_column_resize(self, gesture, x, y):
+        target = self.column_headings.pick(x, y, Gtk.PickFlags.DEFAULT)
+        self.column_drag = None
+        if target not in self.column_dividers:
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            return
+
+        index = self.column_dividers.index(target)
+        self.column_drag = (index, self.heading_cells[index].get_width())
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        if not self.columns_manually_sized:
+            # Freeze the displayed widths so expanding one column moves its border.
+            self.columns_manually_sized = True
+            for heading, group in zip(self.heading_cells, self.column_sizes, strict=True):
+                heading.set_size_request(heading.get_width(), -1)
+                for cell in group.get_widgets():
+                    cell.set_hexpand(False)
+                    cell.get_last_child().set_max_width_chars(0)
+
+    def resize_column(self, _gesture, offset_x, _offset_y):
+        if self.column_drag is not None:
+            index, start_width = self.column_drag
+            width = max(MIN_COLUMN_WIDTH, start_width + round(offset_x))
+            self.heading_cells[index].set_size_request(width, -1)
+
     def navigate(self, path):
         if not path or any(ord(c) < 32 for c in path):
             return
@@ -238,20 +311,13 @@ class SFTPWindow(Gtk.Window):
             for entry in entries:
                 row = Gtk.ListBoxRow()
                 row.entry = entry
-                line = Gtk.Box(spacing=12)
                 icon = "folder-symbolic" if stat.S_ISDIR(entry.mode) else "text-x-generic-symbolic"
-                line.append(Gtk.Image.new_from_icon_name(icon))
-                name = Gtk.Label(label=entry.name, xalign=0, hexpand=True,
-                                 ellipsize=3, max_width_chars=50)
-                name.set_tooltip_text(entry.name)
-                line.append(name)
-                line.append(Gtk.Label(label=format_file_size(entry.size)))
                 try:
                     date = datetime.fromtimestamp(entry.modified).strftime("%Y-%m-%d %H:%M")
                 except (ValueError, OverflowError, OSError):
                     date = "—"
-                line.append(Gtk.Label(label=date))
-                line.append(Gtk.Label(label=stat.filemode(entry.mode)))
+                line = self.file_line((entry.name, format_file_size(entry.size), date, stat.filemode(entry.mode)),
+                                      icon=icon)
                 row.set_child(line)
                 self.rows.append(row)
             self.listing_ready = True
