@@ -95,7 +95,9 @@ class SFTPWindow(Gtk.Window):
         self.button("sftp_upload_folder", lambda: self.choose_upload(True), self.actions)
         self.button("sftp_download", self.choose_download, self.actions)
         self.button(
-            "sftp_mkdir", lambda: self.prompt("sftp_mkdir", self.make_directory, focus_entry=True), self.actions,
+            "sftp_mkdir",
+            lambda: self.prompt("sftp_mkdir", self.make_directory, focus_entry=True, content_spacing=8),
+            self.actions,
         )
         self.button("sftp_rename", self.rename_selected, self.actions)
         self.button("sftp_delete", self.delete_selected, self.actions)
@@ -498,14 +500,14 @@ class SFTPWindow(Gtk.Window):
                 callback(paths)
         self.present_dialog(dialog, response)
 
-    def prompt(self, key, callback, secret=False, *, focus_entry=False):
+    def prompt(self, key, callback, secret=False, *, focus_entry=False, content_spacing=None):
         entry = Gtk.Entry(visibility=not secret, activates_default=True)
-        self.dialog(self.t(key), callback, entry, focus_entry=focus_entry)
+        self.dialog(self.t(key), callback, entry, focus_entry=focus_entry, content_spacing=content_spacing)
 
     def confirm(self, message, callback):
         self.dialog(message, lambda _value: callback())
 
-    def dialog(self, message, callback, entry=None, *, focus_entry=False):
+    def dialog(self, message, callback, entry=None, *, focus_entry=False, content_spacing=None):
         previous_status = self.status.get_text()
         dialog = DialogWindow(transient_for=self, modal=True, title="SFTP")
         add_dialog_action_button(dialog, self.t("cancel"), Gtk.ResponseType.CANCEL)
@@ -513,6 +515,8 @@ class SFTPWindow(Gtk.Window):
             dialog, self.t("sftp_continue"), Gtk.ResponseType.OK,
         )
         content = dialog.get_content_area()
+        if content_spacing is not None:
+            configure_dialog_content(content, spacing=content_spacing)
         content.append(Gtk.Label(label=message, wrap=True, selectable=True))
         if entry is not None:
             content.append(entry)
