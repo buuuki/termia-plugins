@@ -55,6 +55,7 @@ class SFTPWindow(Gtk.Window):
         self.dialog_signals = {}
         self.transfer_active = False
         self.connection_ready = False
+        self.listing_ready = False
         self.stop_source = 0
         self.reconnect_pending = False
         self.path = "."
@@ -109,9 +110,10 @@ class SFTPWindow(Gtk.Window):
     def set_busy(self, busy):
         stopping = bool(self.service and self.service.is_cancelled and not self.service.stopped)
         busy = busy or stopping
-        self.toolbar.set_sensitive(not busy and self.connection_ready)
-        self.actions.set_sensitive(not busy and self.connection_ready)
-        self.rows.set_sensitive(not busy and self.connection_ready)
+        can_navigate = not busy and self.connection_ready
+        self.toolbar.set_sensitive(can_navigate)
+        self.actions.set_sensitive(can_navigate and self.listing_ready)
+        self.rows.set_sensitive(can_navigate and self.listing_ready)
         self.cancel_button.set_sensitive(busy and not stopping)
         self.reconnect_button.set_sensitive(not busy)
 
@@ -120,15 +122,16 @@ class SFTPWindow(Gtk.Window):
             return
         if self.service and self.service.busy and not self.service.is_cancelled:
             return
+        self.connection_ready = False
+        self.listing_ready = False
+        self.clear_rows()
         if self.service:
             self.service.close()
             if not self.service.stopped or self.stop_source:
-                self.connection_ready = False
                 self.reconnect_pending = True
                 self.status.set_text(self.t("sftp_stopping"))
                 self.monitor_stop()
                 return
-        self.connection_ready = False
         self.service = self.connection.create_service(GLib.idle_add)
         def connected(path):
             self.connection_ready = True
@@ -217,14 +220,21 @@ class SFTPWindow(Gtk.Window):
         self.connection.use_password(password)
         self.connect_backend()
 
+    def clear_rows(self):
+        while (row := self.rows.get_first_child()) is not None:
+            self.rows.remove(row)
+
     def navigate(self, path):
         if not path or any(ord(c) < 32 for c in path):
             return
+        if not self.listing_ready:
+            # With no usable listing, keep this path available for Refresh and Up.
+            self.path = path
+            self.location.set_text(path)
         def display(entries):
             self.path = path
             self.location.set_text(path)
-            while self.rows.get_first_child():
-                self.rows.remove(self.rows.get_first_child())
+            self.clear_rows()
             for entry in entries:
                 row = Gtk.ListBoxRow()
                 row.entry = entry
@@ -244,6 +254,8 @@ class SFTPWindow(Gtk.Window):
                 line.append(Gtk.Label(label=stat.filemode(entry.mode)))
                 row.set_child(line)
                 self.rows.append(row)
+            self.listing_ready = True
+            self.set_busy(False)
         self.run(partial(self.service.list_directory, path), display)
 
     def activate_row(self, _rows, row):
