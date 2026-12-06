@@ -1,5 +1,6 @@
 {
   "cancel": "Cancelar",
+  "close": "Cerrar",
   "disconnect": "Desconectar",
   "sftp_browse": "Explorar archivos (SFTP)",
   "sftp_cancelled": "Cancelado. Reconecta para continuar. Pueden quedar archivos remotos o carpetas incompletos.",
@@ -24,9 +25,11 @@
   "sftp_no_space": "El destino no tiene suficiente espacio libre o se ha superado su cuota.",
   "sftp_not_found": "El origen o la carpeta de destino ya no existe.",
   "sftp_partial": "Pueden quedar archivos remotos o carpetas recién creadas incompletos.",
+  "sftp_path": "Ruta",
   "sftp_permission": "Permiso denegado o destino de solo lectura.",
   "sftp_progress": "{name} · {size} · {speed} MB/s · {files} archivos completados",
   "sftp_progress_total": "Total de la operación: {transferred} MB transferidos (tamaño global desconocido).",
+  "sftp_properties": "Propiedades",
   "sftp_reconnect": "Reconectar SFTP",
   "sftp_reconnect_required": "Reconecta SFTP para continuar.",
   "sftp_refresh": "Actualizar",

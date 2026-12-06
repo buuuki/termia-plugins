@@ -6,6 +6,7 @@
 
 - Add DNS Lookup and WHOIS in Termia's Tools menu. Show DNS TTL and DNSSEC information, and display the command and elapsed time after each lookup.
 - Add localized headings and draggable column separators to the SFTP file list (#5).
+- Add a file and directory context menu with download, rename, delete, and read-only properties in SFTP (#7).
 
 ### Changed
 

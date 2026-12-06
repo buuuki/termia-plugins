@@ -426,6 +426,96 @@ class SFTPViewTests(unittest.TestCase):
         window.disconnect()
         self.wait_for(lambda: closed.called)
 
+    def test_file_context_menu_targets_the_clicked_row(self):
+        backend = Mock()
+        backend.connect.return_value = "/synthetic"
+        backend.list_directory.return_value = [RemoteEntry("other.txt", 1, 0, 0o100600),
+                                               RemoteEntry("folder", 0, 0, 0o040700)]
+        _parent, window, closed = self.make_window(backend, translator("en"))
+        window.present()
+        self.wait_for(lambda: window.rows.get_first_child() is not None and window.rows.get_height() > 0)
+        other = window.rows.get_first_child()
+
+        def open_folder_menu():
+            file_row = window.rows.get_first_child()
+            folder = file_row.get_next_sibling()
+            self.wait_for(lambda: folder.get_height() > 0)
+            window.rows.select_row(file_row)
+            ok, bounds = folder.compute_bounds(window.rows)
+            self.assertTrue(ok)
+            window.open_file_menu(Mock(), 1, 8, bounds.get_y() + bounds.get_height() / 2)
+            self.assertIs(window.rows.get_selected_row(), folder)
+            return bounds
+
+        open_folder_menu()
+        window.rows.select_row(other)
+        destination = Path("/synthetic-downloads")
+        with patch.object(window, "choose_local", side_effect=lambda _directory, callback: callback([destination])):
+            self.assertTrue(window.file_menu.activate_action("sftp-file.download", None))
+            self.wait_for(lambda: not window.service.busy)
+        self.assertEqual(backend.download.call_args.args[:2], ("/synthetic/folder", destination / "folder"))
+
+        open_folder_menu()
+        self.assertTrue(window.file_menu.activate_action("sftp-file.rename", None))
+        rename = next(iter(window.dialogs))
+        rename.get_content_area().get_last_child().set_text("renamed")
+        rename.response(Gtk.ResponseType.OK)
+        self.wait_for(lambda: not window.service.busy)
+        backend.rename.assert_called_once_with("/synthetic/folder", "/synthetic/renamed")
+
+        open_folder_menu()
+        self.assertTrue(window.file_menu.activate_action("sftp-file.delete", None))
+        confirmation = next(iter(window.dialogs))
+        self.assertIn("/synthetic/folder", confirmation.get_content_area().get_first_child().get_text())
+        confirmation.response(Gtk.ResponseType.CANCEL)
+        backend.delete.assert_not_called()
+
+        bounds = open_folder_menu()
+        self.assertTrue(window.file_menu.activate_action("sftp-file.properties", None))
+        properties = next(iter(window.dialogs))
+        self.assertEqual(properties.get_title(), "Properties")
+        grid = properties.get_content_area().get_first_child()
+        values = [grid.get_child_at(1, index).get_text() for index in range(5)]
+        self.assertEqual(values[:3], ["folder", "/synthetic/folder", "0 B"])
+        self.assertNotEqual(values[3], "—")
+        self.assertEqual(values[4], "drwx------")
+        properties.response(Gtk.ResponseType.CLOSE)
+        self.assertFalse(window.dialogs)
+
+        empty_y = bounds.get_y() + bounds.get_height() + 8
+        self.assertLess(empty_y, window.rows.get_height())
+        window.open_file_menu(Mock(), 1, 8, empty_y)
+        self.assertIsNone(window.file_menu_row)
+        self.assertTrue(window.file_menu.activate_action("sftp-file.delete", None))
+        self.assertFalse(window.dialogs)
+        backend.delete.assert_not_called()
+        window.disconnect()
+        self.wait_for(lambda: closed.called)
+
+    def test_file_properties_height_is_measured_at_its_displayed_width(self):
+        backend = Mock()
+        backend.connect.return_value = "/synthetic"
+        backend.list_directory.return_value = [
+            RemoteEntry("short.txt", 1, 0, 0o100600),
+            RemoteEntry("a-long-filename-" * 10 + ".txt", 1, 0, 0o100600),
+        ]
+        _parent, window, closed = self.make_window(backend, translator("en"))
+        window.present()
+        self.wait_for(lambda: window.rows.get_first_child() is not None)
+        first = window.rows.get_first_child()
+        for row in (first, first.get_next_sibling()):
+            window.rows.select_row(row)
+            window.show_file_properties()
+            dialog = next(iter(window.dialogs))
+            self.assertFalse(dialog.get_resizable())
+            self.wait_for(lambda dialog=dialog: dialog.get_width() > 0 and dialog.get_height() > 0)
+            self.assertEqual(dialog.get_width(), 380)
+            minimum_height = dialog.get_child().measure(Gtk.Orientation.VERTICAL, 380)[0]
+            self.assertEqual(dialog.get_height(), max(225, minimum_height))
+            dialog.response(Gtk.ResponseType.CLOSE)
+        window.disconnect()
+        self.wait_for(lambda: closed.called)
+
     def test_row_activation_opens_directory_and_keeps_file_navigation_unchanged(self):
         backend = Mock()
         backend.connect.return_value = "/synthetic"

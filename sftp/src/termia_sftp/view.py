@@ -13,9 +13,15 @@ from time import monotonic
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, Gtk, Pango
+gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
+from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango
 from termia.debug import log_event
-from termia.dialog_actions import add_dialog_action_button, configure_action_area
+from termia.dialog_actions import (
+    add_dialog_action_button,
+    configure_action_area,
+    configure_dialog_content,
+)
 from termia.dialog_window import DialogWindow
 from termia.sftp_service import (
     AuthenticationRequired,
@@ -38,6 +44,13 @@ def format_file_size(size: int) -> str:
         amount /= 1000
 
 
+def format_modification_time(timestamp):
+    try:
+        return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M")
+    except (ValueError, OverflowError, OSError):
+        return "—"
+
+
 class SFTPWindow(Gtk.Window):
     def __init__(self, parent, connection, title, translate, on_closed,
                  owner_session_id=None):
@@ -56,6 +69,8 @@ class SFTPWindow(Gtk.Window):
         self.ui_signals = SignalConnections()
         self.dialogs = set()
         self.dialog_signals = {}
+        self.file_menu = None
+        self.file_menu_row = None
         self.transfer_active = False
         self.connection_ready = False
         self.listing_ready = False
@@ -85,6 +100,9 @@ class SFTPWindow(Gtk.Window):
         self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, vexpand=True)
         self.rows.set_activate_on_single_click(False)
         self.ui_signals.connect(self.rows, "row-activated", self.activate_row)
+        click = Gtk.GestureClick(button=3)
+        self.ui_signals.connect(click, "pressed", self.open_file_menu)
+        self.rows.add_controller(click)
         listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         # Header and data use the same list-row padding and scroll viewport.
         headings = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, focusable=False)
@@ -133,9 +151,12 @@ class SFTPWindow(Gtk.Window):
         stopping = bool(self.service and self.service.is_cancelled and not self.service.stopped)
         busy = busy or stopping
         can_navigate = not busy and self.connection_ready
+        can_use_listing = can_navigate and self.listing_ready
         self.toolbar.set_sensitive(can_navigate)
-        self.actions.set_sensitive(can_navigate and self.listing_ready)
-        self.rows.set_sensitive(can_navigate and self.listing_ready)
+        self.actions.set_sensitive(can_use_listing)
+        self.rows.set_sensitive(can_use_listing)
+        if not can_use_listing:
+            self.dismiss_file_menu()
         self.cancel_button.set_sensitive(busy and not stopping)
         self.reconnect_button.set_sensitive(not busy)
 
@@ -243,6 +264,7 @@ class SFTPWindow(Gtk.Window):
         self.connect_backend()
 
     def clear_rows(self):
+        self.dismiss_file_menu()
         while (row := self.rows.get_first_child()) is not None:
             self.rows.remove(row)
 
@@ -312,10 +334,7 @@ class SFTPWindow(Gtk.Window):
                 row = Gtk.ListBoxRow()
                 row.entry = entry
                 icon = "folder-symbolic" if stat.S_ISDIR(entry.mode) else "text-x-generic-symbolic"
-                try:
-                    date = datetime.fromtimestamp(entry.modified).strftime("%Y-%m-%d %H:%M")
-                except (ValueError, OverflowError, OSError):
-                    date = "—"
+                date = format_modification_time(entry.modified)
                 line = self.file_line((entry.name, format_file_size(entry.size), date, stat.filemode(entry.mode)),
                                       icon=icon)
                 row.set_child(line)
@@ -331,6 +350,90 @@ class SFTPWindow(Gtk.Window):
     def selected(self):
         row = self.rows.get_selected_row()
         return child_path(self.path, row.entry.name) if row else None
+
+    def open_file_menu(self, gesture, _presses, x, y):
+        self.dismiss_file_menu()
+        if self.disposed or not self.rows.is_sensitive():
+            return
+        row = self.rows.get_row_at_y(int(y))
+        if row is None:
+            return
+        parent = self.get_child()
+        valid, point = self.rows.compute_point(parent, Graphene.Point().init(x, y))
+        if not valid:
+            return
+
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self.rows.select_row(row)
+        if self.file_menu is None:
+            self.file_menu = self.build_file_menu(parent)
+        self.file_menu_row = row
+        rect = Gdk.Rectangle()
+        rect.x, rect.y = int(point.x), int(point.y)
+        rect.width = rect.height = 1
+        self.file_menu.set_pointing_to(rect)
+        self.file_menu.popup()
+
+    def build_file_menu(self, parent):
+        model = Gio.Menu()
+        actions = Gio.SimpleActionGroup()
+        for name, label, callback in (
+            ("download", "sftp_download", self.choose_download),
+            ("rename", "sftp_rename", self.rename_selected),
+            ("delete", "sftp_delete", self.delete_selected),
+            ("properties", "sftp_properties", self.show_file_properties),
+        ):
+            action = Gio.SimpleAction.new(name, None)
+            self.ui_signals.connect(action, "activate", self.activate_file_menu_action, callback)
+            actions.add_action(action)
+            model.append(self.t(label), f"sftp-file.{name}")
+        menu = Gtk.PopoverMenu.new_from_model(model)
+        menu.add_css_class("termia-menu-popover")
+        menu.set_has_arrow(False)
+        menu.insert_action_group("sftp-file", actions)
+        menu.set_parent(parent)
+        return menu
+
+    def dismiss_file_menu(self):
+        self.file_menu_row = None
+        if self.file_menu is not None:
+            self.file_menu.popdown()
+
+    def activate_file_menu_action(self, _action, _parameter, callback):
+        row = self.file_menu_row
+        self.dismiss_file_menu()
+        if self.disposed or not self.rows.is_sensitive() or row is None or row.get_parent() is not self.rows:
+            return
+        self.rows.select_row(row)
+        callback()
+
+    def show_file_properties(self):
+        row = self.rows.get_selected_row()
+        if row is None:
+            return
+        entry = row.entry
+        fields = (
+            ("sftp_column_name", entry.name),
+            ("sftp_path", child_path(self.path, entry.name)),
+            ("sftp_column_size", format_file_size(entry.size)),
+            ("sftp_column_modified", format_modification_time(entry.modified)),
+            ("sftp_column_permissions", stat.filemode(entry.mode)),
+        )
+        dialog = DialogWindow(transient_for=self, modal=True, title=self.t("sftp_properties"))
+        dialog.set_default_size(380, 225)
+        # Measure wrapped values at the displayed width when sizing the dialog.
+        dialog.set_size_request(380, -1)
+        dialog.set_resizable(False)
+        add_dialog_action_button(dialog, self.t("close"), Gtk.ResponseType.CLOSE)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        grid = Gtk.Grid(column_spacing=16, row_spacing=8)
+        for index, (key, value) in enumerate(fields):
+            grid.attach(Gtk.Label(label=self.t(key), xalign=0, valign=Gtk.Align.START), 0, index, 1, 1)
+            label = Gtk.Label(label=value, selectable=True, xalign=0, wrap=True, hexpand=True,
+                              wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=48)
+            grid.attach(label, 1, index, 1, 1)
+        configure_dialog_content(dialog.get_content_area()).append(grid)
+        self.present_dialog(dialog, lambda current, _response: self.release_dialog(current))
 
     def refresh_after(self, _result):
         self.navigate(self.path)
@@ -382,8 +485,6 @@ class SFTPWindow(Gtk.Window):
             dialog, self.t("sftp_select"), Gtk.ResponseType.OK,
         )
         dialog.set_select_multiple(not directory)
-        self.dialogs.add(dialog)
-        signals = self.dialog_signals[dialog] = SignalConnections()
         def response(current, result):
             paths = []
             if result == Gtk.ResponseType.OK:
@@ -393,8 +494,7 @@ class SFTPWindow(Gtk.Window):
             self.release_dialog(current)
             if paths and not self.disposed:
                 callback(paths)
-        signals.connect(dialog, "response", response)
-        dialog.present()
+        self.present_dialog(dialog, response)
 
     def prompt(self, key, callback, secret=False):
         entry = Gtk.Entry(visibility=not secret, activates_default=True)
@@ -414,8 +514,6 @@ class SFTPWindow(Gtk.Window):
         content.append(Gtk.Label(label=message, wrap=True, selectable=True))
         if entry is not None:
             content.append(entry)
-        self.dialogs.add(dialog)
-        signals = self.dialog_signals[dialog] = SignalConnections()
         def response(current, result):
             value = entry.get_text() if entry is not None else ""
             if entry is not None:
@@ -425,6 +523,11 @@ class SFTPWindow(Gtk.Window):
                 callback(value)
             elif not self.disposed:
                 self.status.set_text(previous_status)
+        self.present_dialog(dialog, response)
+
+    def present_dialog(self, dialog, response):
+        self.dialogs.add(dialog)
+        signals = self.dialog_signals[dialog] = SignalConnections()
         signals.connect(dialog, "response", response)
         dialog.present()
 
@@ -443,6 +546,9 @@ class SFTPWindow(Gtk.Window):
             return
         self.ui_released = True
         self.ui_signals.disconnect()
+        if self.file_menu is not None:
+            self.file_menu.unparent()
+            self.file_menu = None
         for dialog in tuple(self.dialogs):
             self.release_dialog(dialog)
         self.window_group.remove_window(self)
@@ -511,6 +617,7 @@ class SFTPWindow(Gtk.Window):
         if not self.disposed:
             self.disposed = True
             self.reconnect_pending = False
+            self.dismiss_file_menu()
             self.service.close()
             for dialog in tuple(self.dialogs):
                 self.release_dialog(dialog)
