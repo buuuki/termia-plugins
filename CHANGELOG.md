@@ -18,3 +18,4 @@
 - Accept underscores in DNS query names so TXT records for DMARC and DKIM can be queried (#1).
 - Clear stale SFTP directory entries on reconnect and enable file actions only after a successful listing (#3).
 - Focus the name field when opening the SFTP Create Folder dialog (#9).
+- Align the SFTP Create Folder form with the dialog buttons and separate the label from the name field (#12).
