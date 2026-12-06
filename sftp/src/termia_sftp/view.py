@@ -94,7 +94,9 @@ class SFTPWindow(Gtk.Window):
         self.button("sftp_upload", lambda: self.choose_upload(False), self.actions)
         self.button("sftp_upload_folder", lambda: self.choose_upload(True), self.actions)
         self.button("sftp_download", self.choose_download, self.actions)
-        self.button("sftp_mkdir", lambda: self.prompt("sftp_mkdir", self.make_directory), self.actions)
+        self.button(
+            "sftp_mkdir", lambda: self.prompt("sftp_mkdir", self.make_directory, focus_entry=True), self.actions,
+        )
         self.button("sftp_rename", self.rename_selected, self.actions)
         self.button("sftp_delete", self.delete_selected, self.actions)
         self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, vexpand=True)
@@ -496,14 +498,14 @@ class SFTPWindow(Gtk.Window):
                 callback(paths)
         self.present_dialog(dialog, response)
 
-    def prompt(self, key, callback, secret=False):
+    def prompt(self, key, callback, secret=False, *, focus_entry=False):
         entry = Gtk.Entry(visibility=not secret, activates_default=True)
-        self.dialog(self.t(key), callback, entry)
+        self.dialog(self.t(key), callback, entry, focus_entry=focus_entry)
 
     def confirm(self, message, callback):
         self.dialog(message, lambda _value: callback())
 
-    def dialog(self, message, callback, entry=None):
+    def dialog(self, message, callback, entry=None, *, focus_entry=False):
         previous_status = self.status.get_text()
         dialog = DialogWindow(transient_for=self, modal=True, title="SFTP")
         add_dialog_action_button(dialog, self.t("cancel"), Gtk.ResponseType.CANCEL)
@@ -514,6 +516,8 @@ class SFTPWindow(Gtk.Window):
         content.append(Gtk.Label(label=message, wrap=True, selectable=True))
         if entry is not None:
             content.append(entry)
+            if focus_entry:
+                dialog.set_focus(entry)
         def response(current, result):
             value = entry.get_text() if entry is not None else ""
             if entry is not None:
