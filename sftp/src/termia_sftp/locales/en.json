@@ -1,5 +1,6 @@
 {
   "cancel": "Cancel",
+  "close": "Close",
   "disconnect": "Disconnect",
   "sftp_browse": "Browse files (SFTP)",
   "sftp_cancelled": "Cancelled. Reconnect to continue. Partial remote files or directories may remain.",
@@ -24,9 +25,11 @@
   "sftp_no_space": "The destination has insufficient free space or its quota was exceeded.",
   "sftp_not_found": "The source or destination directory no longer exists.",
   "sftp_partial": "Partial remote files or newly created directories may remain.",
+  "sftp_path": "Path",
   "sftp_permission": "Permission denied or destination is read-only.",
   "sftp_progress": "{name} · {size} · {speed} MB/s · {files} files completed",
   "sftp_progress_total": "Operation total: {transferred} MB transferred (overall size unknown).",
+  "sftp_properties": "Properties",
   "sftp_reconnect": "Reconnect SFTP",
   "sftp_reconnect_required": "Reconnect SFTP to continue.",
   "sftp_refresh": "Refresh",
