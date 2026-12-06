@@ -1,3 +1,4 @@
+import errno
 import os
 import time
 import unittest
@@ -129,6 +130,41 @@ class SFTPViewTests(unittest.TestCase):
         self.wait_for(lambda: closed.called)
         window.connection.backend_factory.assert_not_called()
         closed.assert_called_once_with(window)
+
+    def test_failed_listing_on_reconnect_clears_stale_rows_and_allows_recovery(self):
+        backend, replacement = Mock(), Mock()
+        backend.connect.return_value = "/previous"
+        backend.list_directory.return_value = [RemoteEntry("stale.txt", 4, 0, 0o100600)]
+        replacement.connect.return_value = "/restricted"
+        fresh = RemoteEntry("fresh.txt", 4, 0, 0o100600)
+        replacement.list_directory.side_effect = [PermissionError(errno.EACCES, "synthetic failure"), [fresh]]
+
+        _parent, window, closed = self.make_window(backend)
+        self.wait_for(lambda: window.rows.get_first_child() is not None)
+        window.rows.select_row(window.rows.get_first_child())
+        self.assertEqual(window.selected(), "/previous/stale.txt")
+        self.assertTrue(window.actions.get_sensitive())
+
+        window.connection.backend_factory = Mock(return_value=replacement)
+        window.connect_backend()
+        self.assertIsNone(window.rows.get_first_child())
+        self.assertFalse(window.actions.get_sensitive())
+        self.wait_for(lambda: window.status.get_text() == translate_key("sftp_permission", "en"))
+        self.assertIsNone(window.selected())
+        self.assertEqual(window.path, "/restricted")
+        self.assertTrue(window.toolbar.get_sensitive())
+        self.assertFalse(window.actions.get_sensitive())
+        self.assertFalse(window.rows.get_sensitive())
+
+        window.location.set_text("/allowed")
+        window.location.emit("activate")
+        self.wait_for(lambda: window.rows.get_first_child() is not None)
+        window.rows.select_row(window.rows.get_first_child())
+        self.assertEqual(window.selected(), "/allowed/fresh.txt")
+        self.assertTrue(window.actions.get_sensitive())
+        self.assertTrue(window.rows.get_sensitive())
+        window.disconnect()
+        self.wait_for(lambda: closed.called)
 
     def test_old_queued_completion_cannot_update_reconnected_window(self):
         backend, replacement = Mock(), Mock()
