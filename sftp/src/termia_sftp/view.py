@@ -459,8 +459,12 @@ class SFTPWindow(Gtk.Window):
                 except ValueError:
                     self.status.set_text(self.t("sftp_invalid_name"))
                     return
-                self.run(partial(self.service.rename, source, target), self.refresh_after)
-            self.prompt("sftp_rename", rename)
+                if target != source:
+                    self.run(partial(self.service.rename, source, target), self.refresh_after)
+            self.prompt(
+                "sftp_rename", rename, focus_entry=True, content_spacing=8,
+                initial_name=posixpath.basename(source),
+            )
 
     def delete_selected(self):
         source = self.selected()
@@ -500,9 +504,14 @@ class SFTPWindow(Gtk.Window):
                 callback(paths)
         self.present_dialog(dialog, response)
 
-    def prompt(self, key, callback, secret=False, *, focus_entry=False, content_spacing=None):
+    def prompt(self, key, callback, secret=False, *, focus_entry=False, content_spacing=None, initial_name=None):
         entry = Gtk.Entry(visibility=not secret, activates_default=True)
-        self.dialog(self.t(key), callback, entry, focus_entry=focus_entry, content_spacing=content_spacing)
+        if initial_name is not None:
+            entry.set_text(initial_name)
+        dialog = self.dialog(self.t(key), callback, entry, focus_entry=focus_entry, content_spacing=content_spacing)
+        if initial_name is not None:
+            dialog.set_default_response(Gtk.ResponseType.OK)
+            entry.select_region(0, -1)
 
     def confirm(self, message, callback):
         self.dialog(message, lambda _value: callback())
@@ -532,6 +541,7 @@ class SFTPWindow(Gtk.Window):
             elif not self.disposed:
                 self.status.set_text(previous_status)
         self.present_dialog(dialog, response)
+        return dialog
 
     def present_dialog(self, dialog, response):
         self.dialogs.add(dialog)

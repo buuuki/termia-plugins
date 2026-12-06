@@ -19,3 +19,4 @@
 - Clear stale SFTP directory entries on reconnect and enable file actions only after a successful listing (#3).
 - Focus the name field when opening the SFTP Create Folder dialog (#9).
 - Align the SFTP Create Folder form with the dialog buttons and separate the label from the name field (#12).
+- Match the Create Folder spacing in the SFTP Rename dialog, select the current name, and confirm with Enter (#14).
