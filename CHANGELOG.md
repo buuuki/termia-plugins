@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Extract the Notes editor and presenter as an experimental API 2 add-on with its own translations and draft-aware shutdown (#21).
+
 ## 0.1.0.dev1
 
 ### Added
