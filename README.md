@@ -1,11 +1,48 @@
 # Termia plugins
 
-Trusted external plugins for Termia experimental API 2. Diagnostics, Statistics, SCP, SFTP, and DNS Lookup
-are packaged separately. Download previews from [GitHub Releases](https://github.com/buuuki/termia-plugins/releases).
+Termia add-ons for diagnostics, connection statistics, file transfers, and DNS and WHOIS lookups.
+Each add-on is available as a separate download for Termia's experimental add-on API 2.
 
-Plugins run in Termia's process with its permissions, without sandboxing. Install
-only trusted code. Activation changes apply on Save; installing or updating code
-requires restarting Termia. Existing Diagnostics users must install it manually.
+## Available add-ons
+
+| Add-on | Package ID | What it does | Where to open it |
+| --- | --- | --- | --- |
+| Diagnostics | `diagnostics` | Shows local Termia resources, sessions, terminals, and SSH clients. | **Tools → Diagnostics** |
+| Statistics | `statistics` | Shows connection counts and session durations. | **Tools → Statistics** |
+| SCP | `scp` | Uploads local files to an SSH server. | **Send files to server** in a server or SSH terminal menu |
+| SFTP | `sftp` | Browses remote files and folders, uploads and downloads files, and manages remote entries. | **Browse files (SFTP)** in a server or SSH terminal menu |
+| DNS Lookup | `dns` | Looks up DNS records, reverse IP addresses, and WHOIS registration data. | **Tools → DNS Lookup** |
+
+## Install from Termia
+
+1. Open **Add-ons** from Termia's main menu.
+2. Select **Download and install** for the add-on you want. Termia verifies the package checksum.
+3. Enable the add-on, click **Save**, and open it from the menu listed above. If you reinstall an existing add-on, restart Termia to load the replacement.
+
+The packages shown in **Add-ons** depend on your Termia version. To install a preview that is unavailable there, use the manual steps below.
+
+## Download and install manually
+
+1. Open the [release page for `v0.1.0.dev1`](https://github.com/buuuki/termia-plugins/releases/tag/v0.1.0.dev1). Under **Assets**, download the `termia-plugin-<id>-0.1.0.dev1.tar.gz` archive for your add-on and its matching `.tar.gz.sha256` file. Keep both files in the same directory.
+2. Close Termia. If you are updating an add-on manually, move its existing folder to a backup location outside the plugins directory first.
+3. Open a terminal in the download directory and run the commands below. This example installs DNS Lookup. Change `plugin=dns` to the package ID of the add-on you downloaded.
+
+   ```bash
+   plugin=dns
+   version=0.1.0.dev1
+   archive="termia-plugin-$plugin-$version.tar.gz"
+   plugins_dir="${TERMIA_PLUGINS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/termia/plugins}"
+
+   sha256sum --check -- "$archive.sha256" &&
+     mkdir -p -- "$plugins_dir" &&
+     tar -xzf "$archive" -C "$plugins_dir"
+   ```
+
+   The default plugins directory is `~/.local/share/termia/plugins`. The archive contains its own add-on folder with a `plugin.json` file. For DNS Lookup, the default result is `~/.local/share/termia/plugins/dns/plugin.json`.
+
+4. Start Termia, open **Add-ons**, enable the add-on, and click **Save**. Use the menu listed above to open it. If it does not appear in **Add-ons**, check that its `plugin.json` is directly inside its add-on folder and that your Termia build supports add-on API 2.
+
+Add-ons run with Termia's permissions. Install them from sources you trust.
 
 ## Layout
 
@@ -20,8 +57,7 @@ requires restarting Termia. Existing Diagnostics users must install it manually.
 
 ## DNS Lookup
 
-Install the plugin in Termia's plugin directory, start Termia, enable it in
-**Add-ons**, and select **Tools → DNS Lookup**. Choose DNS lookup or WHOIS.
+Open **Tools → DNS Lookup** and choose DNS lookup or WHOIS.
 DNS mode uses the locally installed `dig` and the system resolver by default.
 Enter a DNS server name or IP to override it for this window. Responses include
 record TTLs. With DNSSEC enabled, Termia requests DNSSEC records and reports
@@ -103,4 +139,3 @@ python3 package_plugin.py dns --snapshot dist/source.tar --output dist
 
 These commands produce one `termia-plugin-<id>-<version>.tar.gz` archive and one `.sha256` file per plugin.
 Use a fresh output directory for each build. Compare the archives byte for byte and verify their checksums before distributing them.
-Installation instructions are maintained in Termia's README in EN/ES/CA.
