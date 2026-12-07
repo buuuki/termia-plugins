@@ -1,6 +1,6 @@
 [run]
 branch = true
-source_pkgs = termia_plugin_statistics, termia_plugin_scp, termia_plugin_sftp, termia_plugin_dns
+source_pkgs = termia_plugin_statistics, termia_plugin_scp, termia_plugin_sftp, termia_plugin_dns, termia_plugin_notes
 source =
     ${TERMIA_SOURCE_DIR?}/src/termia
     ${TERMIA_PLUGINS_SOURCE?}/diagnostics/src/termia_diagnostics
@@ -8,6 +8,7 @@ source =
     ${TERMIA_PLUGINS_SOURCE?}/scp/src/termia_scp
     ${TERMIA_PLUGINS_SOURCE?}/sftp/src/termia_sftp
     ${TERMIA_PLUGINS_SOURCE?}/dns/src/termia_dns
+    ${TERMIA_PLUGINS_SOURCE?}/notes/src/termia_notes
 patch = subprocess
 data_file = ${TERMIA_SOURCE_DIR?}/.coverage
 
@@ -27,6 +28,10 @@ sftp =
 dns =
     ${TERMIA_PLUGINS_SOURCE?}/dns/src/termia_dns
     */plugins/dns/src/termia_dns
+
+notes =
+    ${TERMIA_PLUGINS_SOURCE?}/notes/src/termia_notes
+    */plugins/notes/src/termia_notes
 
 [report]
 precision = 2

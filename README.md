@@ -51,6 +51,7 @@ Add-ons run with Termia's permissions. Install them from sources you trust.
 - `scp/`: contextual file selection, destination and progress UI for SCP uploads.
 - `sftp/`: contextual GTK explorer backed by Termia’s SFTP operations.
 - `dns/`: DNS record lookup and reverse IP queries.
+- `notes/`: Notes editor and presenter in development. See the [host contract](notes/HOST_CONTRACT.md).
 - `package_plugin.py`: reproducible per-plugin packaging from Git tar snapshots.
 - `termia_plugins_tests/`: plugin unit, packaging and host integration tests.
 - `LICENSE`: GPL-3.0-or-later; copied into each archive.
