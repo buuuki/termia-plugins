@@ -1,8 +1,7 @@
 # Termia plugins
 
-Trusted external plugins for Termia experimental API 2. Diagnostics, Statistics, SCP and SFTP
-are distributed separately and currently declare version `0.1.0.dev0`. This local source tree is not a published
-release. No packaged release assets have been published.
+Trusted external plugins for Termia experimental API 2. Diagnostics, Statistics, SCP, SFTP, and DNS Lookup
+are packaged separately. Download previews from [GitHub Releases](https://github.com/buuuki/termia-plugins/releases).
 
 Plugins run in Termia's process with its permissions, without sandboxing. Install
 only trusted code. Activation changes apply on Save; installing or updating code
@@ -99,9 +98,9 @@ python3 package_plugin.py diagnostics --snapshot dist/source.tar --output dist
 python3 package_plugin.py sftp --snapshot dist/source.tar --output dist
 python3 package_plugin.py scp --snapshot dist/source.tar --output dist
 python3 package_plugin.py statistics --snapshot dist/source.tar --output dist
+python3 package_plugin.py dns --snapshot dist/source.tar --output dist
 ```
 
-These commands produce `termia-plugin-diagnostics-0.1.0.dev0.tar.gz` and `termia-plugin-scp-0.1.0.dev0.tar.gz` as well as
-`termia-plugin-statistics-0.1.0.dev0.tar.gz`, and `termia-plugin-sftp-0.1.0.dev0.tar.gz`, each with its own `.sha256` file. Existing outputs are not overwritten. Verify reproducibility and checksums
-before distribution. Checksums detect corruption, not publisher authenticity.
+These commands produce one `termia-plugin-<id>-<version>.tar.gz` archive and one `.sha256` file per plugin.
+Use a fresh output directory for each build. Compare the archives byte for byte and verify their checksums before distributing them.
 Installation instructions are maintained in Termia's README in EN/ES/CA.
