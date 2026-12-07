@@ -1,7 +1,7 @@
 {
   "id": "dns",
   "name": {"en": "DNS Lookup", "es": "Consulta DNS", "ca": "Consulta DNS"},
-  "version": "0.1.0.dev0",
+  "version": "0.1.0.dev1",
   "api_version": 2,
   "module": "termia_dns",
   "icon": "network-workgroup-symbolic",
