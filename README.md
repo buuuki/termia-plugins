@@ -3,6 +3,9 @@
 Termia add-ons for diagnostics, connection statistics, file transfers, and DNS and WHOIS lookups.
 Each add-on is available as a separate download for Termia's experimental add-on API 2.
 
+To create your own add-on, follow the developer guide in [English](docs/DEVELOPING_ADDONS.md),
+[Español](docs/DEVELOPING_ADDONS.es.md), or [Català](docs/DEVELOPING_ADDONS.ca.md).
+
 ## Available add-ons
 
 | Add-on | Package ID | What it does | Where to open it |
