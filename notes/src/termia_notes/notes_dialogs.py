@@ -17,11 +17,9 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("GtkSource", "5")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Graphene, Gtk, GtkSource, Pango
-from termia.config_io import InvalidMasterPasswordError, MissingMasterPasswordError
-from termia.models import Note, NoteCategory
+from termia.models import Note
 from termia.notes import (
     NoteError,
-    normalized_note_categories,
     note_category_move_allowed,
 )
 
@@ -164,7 +162,6 @@ class NotesDialogs:
         self._closed = False
         self._deferred_sources: set[int] = set()
         self._cancellable = Gio.Cancellable()
-        self.export_protection_window: Gtk.Window | None = None
         self.notes_context_popover: Gtk.Popover | None = None
         self._note_context_menu: Gtk.PopoverMenu | None = None
         self._note_context_menu_target = None
@@ -293,13 +290,6 @@ class NotesDialogs:
         self.add_button.connect("clicked", lambda *_: self.create_note())
         header_actions.append(self.add_button)
 
-        self.import_export_popover = self.build_import_export_menu()
-        self.import_export_menu_button = Gtk.MenuButton(icon_name="view-more-symbolic")
-        self.import_export_menu_button.set_tooltip_text(
-            self.translate("notes_import_export_options")
-        )
-        self.import_export_menu_button.set_popover(self.import_export_popover)
-        header_actions.append(self.import_export_menu_button)
 
         paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         paned.add_css_class("termia-content-paned")
@@ -552,7 +542,6 @@ class NotesDialogs:
         self.last_search_query = ""
         self.update_creation_controls()
         self.update_window_title(server_id if mode == "server" else None)
-        self.set_import_export_actions_visible(mode == "personal")
         self.refresh_list()
 
         if mode == "server" and server_id is None:
@@ -644,29 +633,6 @@ class NotesDialogs:
         if category_button is not None and hasattr(category_button, "set_sensitive"):
             category_button.set_sensitive(enabled)
 
-    def build_import_export_menu(self) -> Gtk.PopoverMenu:
-        """Keep menu presentation and command dispatch within the notes component."""
-        model = Gio.Menu()
-        model.append(self.translate("notes_export"), "notes-transfer.export")
-        model.append(self.translate("notes_import"), "notes-transfer.import")
-        actions = Gio.SimpleActionGroup()
-        self.export_action = Gio.SimpleAction.new("export", None)
-        self.export_action.connect(
-            "activate",
-            lambda *_: self.run_import_export_action(self.choose_export_protection),
-        )
-        actions.add_action(self.export_action)
-        self.import_action = Gio.SimpleAction.new("import", None)
-        self.import_action.connect(
-            "activate", lambda *_: self.run_import_export_action(self.start_import),
-        )
-        actions.add_action(self.import_action)
-        popover = Gtk.PopoverMenu.new_from_model(model)
-        popover.add_css_class("termia-menu-popover")
-        popover.set_has_arrow(True)
-        popover.insert_action_group("notes-transfer", actions)
-        return popover
-
     def configure_write_controls(self) -> None:
         writable = not self.notes_data.read_only and not self.notes_data.encryption_locked
         for widget in (
@@ -675,18 +641,6 @@ class NotesDialogs:
             self.text_view,
         ):
             widget.set_sensitive(writable)
-        self.set_import_export_actions_visible(self.scope_mode == "personal")
-
-    def set_import_export_actions_visible(self, visible: bool) -> None:
-        self.import_action.set_enabled(
-            visible and not self.notes_data.read_only and not self.notes_data.encryption_locked
-        )
-        self.export_action.set_enabled(visible and not self.notes_data.encryption_locked)
-        self.import_export_menu_button.set_visible(visible)
-
-    def run_import_export_action(self, callback) -> None:
-        self.import_export_popover.popdown()
-        self._defer(callback)
 
     def update_notes_list_toggle(self) -> None:
         if not hasattr(self, "toggle_notes_list_button"):
@@ -2856,261 +2810,6 @@ class NotesDialogs:
         self.refresh_current_editor_metadata()
         self.refresh_list()
 
-    def choose_export_protection(self) -> None:
-        if not self.save_active_editor_if_valid():
-            return
-        if self.export_protection_window is not None:
-            self.export_protection_window.present()
-            return
-
-        window = Gtk.Window(
-            title=self.translate("notes_export"), transient_for=self.window, destroy_with_parent=True,
-        )
-        window.set_modal(True)
-        window.set_resizable(False)
-        window.set_default_size(500, -1)
-        window.connect("close-request", self.on_export_protection_close)
-        self.export_protection_window = window
-
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        for side in ("top", "bottom", "start", "end"):
-            getattr(root, f"set_margin_{side}")(18)
-        window.set_child(root)
-
-        explanation = Gtk.Label(label=self.translate("notes_export_protection"))
-        explanation.set_xalign(0)
-        explanation.set_wrap(True)
-        explanation.add_css_class("title-3")
-        root.append(explanation)
-
-        options = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        root.append(options)
-        self.export_plain_choice = self.export_protection_option(
-            "notes_export_plain", "notes_export_plain_detail",
-        )
-        self.export_password_choice = self.export_protection_option(
-            "notes_export_credential", "notes_export_credential_detail",
-        )
-        self.export_password_choice.set_group(self.export_plain_choice)
-        options.append(self.export_plain_choice)
-        options.append(self.export_password_choice)
-
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        actions.set_halign(Gtk.Align.END)
-        root.append(actions)
-        cancel = Gtk.Button(label=self.translate("cancel"))
-        cancel.connect("clicked", lambda *_: window.close())
-        actions.append(cancel)
-        self.export_continue_button = Gtk.Button(
-            label=self.translate("notes_export_continue"),
-        )
-        self.export_continue_button.add_css_class("suggested-action")
-        self.export_continue_button.set_sensitive(False)
-        self.export_continue_button.connect(
-            "clicked", self.on_export_protection_continue,
-        )
-        actions.append(self.export_continue_button)
-        configure_action_area(actions)
-        self.export_plain_choice.connect(
-            "toggled", self.on_export_protection_choice_changed,
-        )
-        self.export_password_choice.connect(
-            "toggled", self.on_export_protection_choice_changed,
-        )
-        window.present()
-
-    def export_protection_option(self, title_key: str, detail_key: str) -> Gtk.CheckButton:
-        choice = Gtk.CheckButton()
-        choice.set_hexpand(True)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        title = Gtk.Label(label=self.translate(title_key))
-        title.set_xalign(0)
-        title.set_wrap(True)
-        title.add_css_class("heading")
-        content.append(title)
-        detail = Gtk.Label(label=self.translate(detail_key))
-        detail.set_xalign(0)
-        detail.set_wrap(True)
-        detail.add_css_class("dim-label")
-        content.append(detail)
-        choice.set_child(content)
-        return choice
-
-    def on_export_protection_choice_changed(self, *_args) -> None:
-        selected = (
-            self.export_plain_choice.get_active()
-            or self.export_password_choice.get_active()
-        )
-        self.export_continue_button.set_sensitive(selected)
-
-    def on_export_protection_close(self, window: Gtk.Window) -> bool:
-        if self.export_protection_window is window:
-            self.export_protection_window = None
-        return False
-
-    def on_export_protection_continue(self, *_args) -> None:
-        encrypted = self.export_password_choice.get_active()
-        window = self.export_protection_window
-        self.export_protection_window = None
-        if window is not None:
-            window.destroy()
-        if encrypted:
-            self.ask_password(self.translate("notes_export_credential"), self.on_export_password)
-        else:
-            self.choose_export_file(None)
-
-    def on_export_password(self, password: str | None) -> None:
-        if password:
-            self.choose_export_file(password)
-
-    def choose_export_file(self, password: str | None) -> None:
-        dialog = Gtk.FileDialog(title=self.translate("notes_export"))
-        dialog.set_initial_name("termia-notes.json")
-        dialog.save(self.window, self._cancellable, self.on_export_file_selected, password)
-
-    def on_export_file_selected(self, dialog: Gtk.FileDialog, result: Gio.AsyncResult, password: str | None) -> None:
-        if self._closed:
-            return
-        try:
-            file = dialog.save_finish(result)
-        except GLib.Error:
-            return
-        if not file or not file.get_path():
-            return
-        try:
-            self.notes_data.export_notes(Path(file.get_path()), password)
-            self.show_toast(self.translate("notes_export_success"))
-        except (OSError, ValueError) as exc:
-            self.show_error(self.translate("notes_export_failed").format(error=exc))
-
-    def start_import(self) -> None:
-        if not self.ensure_writable():
-            return
-        if not self.save_active_editor_if_valid():
-            return
-        dialog = Gtk.FileDialog(title=self.translate("notes_import"))
-        dialog.open(self.window, self._cancellable, self.on_import_file_selected)
-
-    def on_import_file_selected(self, dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
-        if self._closed:
-            return
-        try:
-            file = dialog.open_finish(result)
-        except GLib.Error:
-            return
-        if file and file.get_path():
-            self.import_path = Path(file.get_path())
-            self.read_import(None)
-
-    def read_import(self, password: str | None) -> None:
-        try:
-            notes, categories = self.notes_data.read_import(self.import_path, password)
-        except MissingMasterPasswordError:
-            self.ask_password(self.translate("notes_import_credential"), self.on_import_password)
-            return
-        except (InvalidMasterPasswordError, OSError, ValueError, TypeError) as exc:
-            self.show_error(self.translate("notes_import_failed").format(error=exc))
-            return
-        server_ids = {server.id for server in self.notes_data.servers()}
-        detached = 0
-        for note in notes:
-            if note.server_id and note.server_id not in server_ids:
-                note.server_id = None
-                detached += 1
-        categories = normalized_note_categories(
-            [
-                NoteCategory(category.name, None)
-                if category.server_id and category.server_id not in server_ids
-                else category
-                for category in categories
-            ],
-            notes,
-        )
-        self.pending_import = (notes, categories, detached)
-        existing_notes = self.notes_data.notes()
-        existing_categories = self.notes_data.categories()
-        if existing_notes or existing_categories:
-            dialog = Gtk.AlertDialog(
-                message=self.translate("notes_import_existing").format(
-                    notes=len(existing_notes), categories=len(existing_categories),
-                ),
-                detail=self.translate("notes_import_backup_detail"),
-            )
-            dialog.set_buttons([
-                self.translate("notes_keep_existing"),
-                self.translate("notes_backup_replace"),
-            ])
-            dialog.set_cancel_button(0)
-            dialog.set_default_button(0)
-            dialog.choose(self.window, self._cancellable, self.on_import_replace_response)
-        else:
-            self.replace_notes_with_import()
-
-    def on_import_password(self, password: str | None) -> None:
-        if password:
-            self.read_import(password)
-
-    def on_import_replace_response(self, dialog: Gtk.AlertDialog, result: Gio.AsyncResult, _data=None) -> None:
-        if self._closed:
-            return
-        try:
-            response = dialog.choose_finish(result)
-        except GLib.Error:
-            return
-        if response == 1:
-            self.replace_notes_with_import()
-
-    def replace_notes_with_import(self) -> None:
-        if not self.prepare_close():
-            return
-        notes, categories, detached = self.pending_import
-        try:
-            self.notes_data.replace_notes(notes, categories)
-        except (OSError, ValueError, RuntimeError) as exc:
-            self.show_error(self.translate("notes_import_failed").format(error=exc))
-            return
-        self.scope_mode = "personal"
-        self.server_filter_id = None
-        self.selected_note_id = None
-        for tab in tuple(self.editor_tabs.values()):
-            if tab.note_id is not None:
-                self.remove_editor_tab(tab.key)
-        self.set_notes_scope("personal")
-        message = self.translate("notes_import_success").format(count=len(notes))
-        if detached:
-            message = f"{message} {self.translate('notes_import_detached').format(count=detached)}"
-        self.show_toast(message)
-
-    def ask_password(self, title: str, callback) -> None:
-        dialog = DialogWindow(title=title, transient_for=self.window, destroy_with_parent=True, modal=True)
-        dialog.set_default_size(420, 120)
-        content = dialog.get_content_area()
-        content.set_margin_top(14)
-        content.set_margin_bottom(8)
-        content.set_margin_start(14)
-        content.set_margin_end(14)
-        password_label = Gtk.Label(label=self.translate("notes_credential"))
-        password_label.set_xalign(0)
-        content.append(password_label)
-        entry = Gtk.PasswordEntry()
-        entry.set_show_peek_icon(True)
-        content.append(entry)
-        add_dialog_action_button(
-            dialog, self.translate("cancel"), Gtk.ResponseType.CANCEL,
-        )
-        add_dialog_action_button(
-            dialog, self.translate("continue"), Gtk.ResponseType.ACCEPT,
-        )
-
-        def response(source: DialogWindow, result: int) -> None:
-            password = entry.get_text() if result == Gtk.ResponseType.ACCEPT else None
-            source.destroy()
-            callback(password or None)
-
-        dialog.connect("response", response)
-        dialog.present()
-        entry.grab_focus()
-
     def close(self) -> None:
         if self._closed:
             return
@@ -3127,7 +2826,6 @@ class NotesDialogs:
         if self.window is not None:
             self.window.destroy()
             self.window = None
-        self.export_protection_window = None
         self.editor_tabs.clear()
 
     def prepare_close(self) -> bool:

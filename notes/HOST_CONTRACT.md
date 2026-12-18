@@ -13,12 +13,12 @@ create(
 ) -> NotesController
 ```
 
-- `notes_data` is the existing `termia.notes_contract.NotesData` adapter for the current profile. It supplies detached note snapshots, categories, server labels, editor preferences, and the existing write, import, and export operations. Termia owns persistence, encryption, validation, and backups.
+- `notes_data` is the existing `termia.notes_contract.NotesData` adapter for the current profile. It supplies detached note snapshots, categories, server labels, editor preferences, and editor write operations. Termia owns persistence, encryption, validation, and backups.
 - `attach_window` associates the modeless editor with the host GTK application. The editor owns and destroys its window and transient dialogs.
 - `notes_ensure_writable` returns the current permission to write. Termia can use its existing guard for read-only mode, locked data, and the unlock prompt.
 - `notes_show_error` and `notes_show_toast` receive display-ready localized text from the add-on.
 
-The add-on uses the existing host note model types, category rules, and import error types. The import and export dialogs remain in the add-on. File operations go through `NotesData`.
+The add-on uses the existing host note model types and category rules. Termia handles note and category transfers in its configuration dialogs, including reading legacy note exports. Close the editor and save pending drafts before replacing notes.
 
 | Controller method | Behavior |
 | --- | --- |

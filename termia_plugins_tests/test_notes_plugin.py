@@ -111,7 +111,6 @@ class NotesPluginTests(unittest.TestCase):
         self.tool.show_session("en", "server-a")
         self.assertIs(self.editor(), editor)
         self.assertEqual(editor.server_filter_id, "server-a")
-        self.assertFalse(editor.import_export_menu_button.get_visible())
         editor.create_note()
         editor.text_view.get_buffer().set_text("New server notes")
         self.assertTrue(editor.save_editor())
@@ -125,8 +124,6 @@ class NotesPluginTests(unittest.TestCase):
         editor = self.editor()
         self.assertEqual(editor.window.get_title(), editor.translate("notes_title"))
         self.assertFalse(editor.add_button.get_sensitive())
-        self.assertFalse(editor.import_action.get_enabled())
-        self.assertTrue(editor.export_action.get_enabled())
         editor.load_editor(self.data.find_note("personal"))
         self.assertEqual(editor.editor_content(), "A personal note")
         self.assertFalse(editor.text_view.get_editable())
@@ -180,24 +177,12 @@ class NotesPluginTests(unittest.TestCase):
         self.assertFalse(draft.dirty)
         self.assertEqual(self.data.find_note(draft.note_id).content, "Background fixture")
 
-    def test_import_and_export_file_operations_use_notes_data(self):
+    def test_transfer_actions_belong_to_host(self):
         self.tool.show("en")
         editor = self.editor()
-        fixture = Note("imported", "Imported", "Local synthetic fixture")
-        self.data.read_import = Mock(return_value=([fixture], []))
-        self.data.replace_notes = Mock()
-        self.data.export_notes = Mock()
-        self.data.records.clear()
-        import_path = Path("/synthetic/notes-import.json")
-        export_path = Path("/synthetic/notes-export.json")
-        editor.import_path = import_path
-        editor.read_import("fixture-password")
-        self.data.read_import.assert_called_once_with(import_path, "fixture-password")
-        self.data.replace_notes.assert_called_once_with([fixture], [])
-        file_dialog = Mock()
-        file_dialog.save_finish.return_value.get_path.return_value = str(export_path)
-        editor.on_export_file_selected(file_dialog, Mock(), "fixture-password")
-        self.data.export_notes.assert_called_once_with(export_path, "fixture-password")
+        for name in ("import_export_menu_button", "import_action", "export_action"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(editor, name))
 
     def test_own_locales_and_fallback(self):
         i18n = sys.modules[self.plugin.__name__ + ".i18n"]

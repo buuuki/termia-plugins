@@ -6,6 +6,10 @@
 
 - Extract the Notes editor and presenter as an experimental API 2 add-on with its own translations and draft-aware shutdown (#21).
 
+### Removed
+
+- Remove standalone Notes import and export actions. Use Termia’s configuration transfer dialogs instead.
+
 ## 0.1.0.dev1
 
 ### Added
