@@ -33,9 +33,9 @@ class StatisticsPresenterTests(unittest.TestCase):
         self.assertEqual(
             [(card.title, card.value, card.subtitle) for card in dashboard.cards],
             [
-                ("<connections>", "7", "<current_run> 3"),
-                ("<sessions>", "2", "<global>"),
-                ("<average_duration>", "00:01:05", "<duration>"),
+                ("<total_connections>", "7", "<current_run>: 3"),
+                ("<completed_sessions>", "2", ""),
+                ("<average_duration>", "00:01:05", ""),
                 ("<longest_duration>", "00:01:40", "<shortest_duration>: 00:00:30"),
             ],
         )
@@ -58,7 +58,25 @@ class StatisticsPresenterTests(unittest.TestCase):
 
         dashboard = presenter.dashboard()
 
-        self.assertEqual(dashboard.cards[2].value, "--:--:--")
-        self.assertEqual(dashboard.cards[3].value, "--:--:--")
+        self.assertEqual(dashboard.cards[0].value, "0")
+        self.assertEqual(dashboard.cards[1].value, "0")
+        self.assertEqual(dashboard.cards[2].value, "—")
+        self.assertEqual(dashboard.cards[2].subtitle, "no_completed_sessions")
+        self.assertEqual(dashboard.cards[3].value, "—")
+        self.assertEqual(dashboard.cards[3].subtitle, "")
         self.assertEqual(dashboard.top_servers, ())
         self.assertEqual(dashboard.max_server_count, 1)
+
+    def test_completed_session_with_zero_duration_is_available(self) -> None:
+        presenter = StatisticsPresenter(
+            lambda: StatisticsSettings(completed_sessions=1),
+            list,
+            lambda: 0,
+            lambda key: key,
+        )
+
+        dashboard = presenter.dashboard()
+
+        self.assertEqual(dashboard.cards[2].value, "00:00:00")
+        self.assertEqual(dashboard.cards[3].value, "00:00:00")
+        self.assertEqual(dashboard.cards[3].subtitle, "")

@@ -23,7 +23,7 @@ Translator = Callable[[str], str]
 class StatisticCard:
     title: str
     value: str
-    subtitle: str
+    subtitle: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,26 +51,30 @@ class StatisticsPresenter:
     def dashboard(self) -> StatisticsDashboard:
         stats = self._statistics()
         average_duration = average_session_duration(stats)
+        has_durations = average_duration is not None
+        unavailable = "—"
         cards = (
             StatisticCard(
-                self._translate("connections"),
+                self._translate("total_connections"),
                 str(stats.connections),
-                f"{self._translate('current_run')} {self._run_connections()}",
+                f"{self._translate('current_run')}: {self._run_connections()}",
             ),
             StatisticCard(
-                self._translate("sessions"),
+                self._translate("completed_sessions"),
                 str(stats.completed_sessions),
-                self._translate("global"),
             ),
             StatisticCard(
                 self._translate("average_duration"),
-                format_duration(average_duration),
-                self._translate("duration"),
+                format_duration(average_duration) if has_durations else unavailable,
+                "" if has_durations else self._translate("no_completed_sessions"),
             ),
             StatisticCard(
                 self._translate("longest_duration"),
-                format_duration(stats.duration_max if stats.completed_sessions else None),
-                f"{self._translate('shortest_duration')}: {format_duration(stats.duration_min)}",
+                format_duration(stats.duration_max) if has_durations else unavailable,
+                (
+                    f"{self._translate('shortest_duration')}: {format_duration(stats.duration_min)}"
+                    if has_durations and stats.duration_min is not None else ""
+                ),
             ),
         )
         top_servers = tuple(
