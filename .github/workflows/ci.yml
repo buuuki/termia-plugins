@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Ruff
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out plugins
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check plugin Python
+        run: pipx run --spec ruff==0.17.2 ruff check --isolated --target-version py310 --ignore-noqa --no-cache .
+
+  tests:
+    name: Plugin unit and integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out plugins
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: termia-plugins
+          persist-credentials: false
+
+      - name: Check out compatible Termia
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: buuuki/termia
+          # Includes unified configuration and Notes transfer (Termia #629).
+          ref: fdfabcab3e52f033d6c3ae915cdefe4d155e45e4
+          path: termia
+          persist-credentials: false
+
+      - name: Install system GTK and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            dbus xvfb xauth \
+            gir1.2-gtk-4.0 gir1.2-gtksource-5 gir1.2-vte-3.91 \
+            python3-gi python3-cryptography python3-yaml python3-paramiko
+
+      - name: Run plugins on an isolated GTK display and profile
+        working-directory: termia
+        run: |
+          /usr/bin/python3 scripts/run_sandbox_tests.py discover \
+            -s "$GITHUB_WORKSPACE/termia-plugins/termia_plugins_tests" \
+            -t "$GITHUB_WORKSPACE/termia-plugins"

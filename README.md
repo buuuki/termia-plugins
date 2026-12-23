@@ -77,6 +77,26 @@ completed lookups until you close it and separates each lookup with a line.
 the DNS exchange. **Copy history** copies the completed commands, responses,
 and total times. Use text selection to copy part of the panel.
 
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) reports Ruff and plugin unit and
+integration checks on pull requests and runs them again on pushes to `main`.
+It uses Ubuntu 24.04 and a pinned Termia revision with the Notes transfer
+contract. Update the pin when a plugin needs a newer host API, and run the
+plugin suite against that revision before publishing the change.
+
+To reproduce the CI checks locally with the workflow's system dependencies,
+check out the pinned Termia revision and run from this repository's root:
+
+```bash
+pipx run --spec ruff==0.17.2 ruff check --isolated --target-version py310 --ignore-noqa --no-cache .
+/usr/bin/python3 ../termia/scripts/run_sandbox_tests.py discover \
+  -s "$PWD/termia_plugins_tests" -t "$PWD"
+```
+
+The runner creates a private GTK display, D-Bus session and temporary Termia
+profile. The checks use synthetic data and require no private credentials.
+
 ## Local validation
 
 Keep this directory beside the compatible Termia checkout as `termia-plugins`.

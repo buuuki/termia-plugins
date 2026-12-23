@@ -5,6 +5,7 @@
 ### Added
 
 - Extract the Notes editor and presenter as an experimental API 2 add-on with its own translations and draft-aware shutdown (#21).
+- Run Ruff and plugin unit and integration tests in GitHub Actions for pull requests and pushes to `main` (#29).
 
 ### Changed
 
