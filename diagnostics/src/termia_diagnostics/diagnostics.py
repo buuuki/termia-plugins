@@ -54,6 +54,7 @@ class ResourceSnapshot:
     children: tuple[ProcessSample, ...]
     context: DiagnosticContext
     incomplete: bool
+    memory_total: int | None = None
 
 
 def parse_stat(text: str, page_size: int) -> ProcessReading:
@@ -78,6 +79,18 @@ class LocalProcessSampler:
         self._previous: dict[tuple[int, str], int] = {}
         self._known: set[tuple[int, str]] = set()
         self._sampled_at: float | None = None
+
+    def _memory_total(self) -> int | None:
+        try:
+            with (self.proc / "meminfo").open(encoding="ascii") as info:
+                for line in info:
+                    if line.startswith("MemTotal:"):
+                        _, amount, unit = line.split()
+                        kibibytes = int(amount)
+                        return kibibytes * 1024 if unit == "kB" and kibibytes > 0 else None
+        except (OSError, ValueError):
+            pass
+        return None
 
     def sample(self, context: DiagnosticContext, cancelled: Event) -> ResourceSnapshot:
         now = self.clock()
@@ -150,4 +163,7 @@ class LocalProcessSampler:
         self._known = set(self._previous) - {(self.pid, records[self.pid].start_time)} if self.pid in records else set()
         self._sampled_at = now
         main = samples.pop(self.pid, None)
-        return ResourceSnapshot(now, main, tuple(samples.values()), context, incomplete or main is None)
+        return ResourceSnapshot(
+            now, main, tuple(samples.values()), context, incomplete or main is None,
+            self._memory_total(),
+        )
