@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Show live CPU and resident memory charts for Termia and its child processes, with per-core CPU percentages and the share of system RAM. Add a refresh interval selector and separate counters for sessions, VTE terminals, active SSH clients, and local terminals (#30).
 - Group Statistics metrics in a two-column dashboard, compare server connection counts on a common scale, and clarify session totals and empty states.
 
 ### Removed
